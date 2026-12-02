@@ -818,54 +818,44 @@ html .ig-direct-card:focus-visible .ig-direct-cta {
   background: #d81e2f;
 }
 
-/* Custom crimson cursor and living glass CTA finish */
+/* Custom black arrow cursor with thin white border and reduced shock trail */
+@media (pointer: fine) {
+  html.has-cinematic-cursor,
+  html.has-cinematic-cursor * {
+    cursor: none !important;
+  }
+}
+
 .cinematic-cursor-trail,
-.cinematic-cursor-ring,
-.cinematic-cursor-dot {
+.cinematic-cursor-pointer {
   position: fixed;
   top: 0;
   left: 0;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 180ms ease, width 220ms ease, height 220ms ease, border-color 220ms ease, background-color 220ms ease;
+  transition: opacity 160ms ease;
 }
 
 .cinematic-cursor-trail { z-index: 1001; }
-.cinematic-cursor-ring {
-  z-index: 1002;
-  width: 34px;
-  height: 34px;
-  border: 1px solid rgba(255, 108, 130, 0.72);
-  border-radius: 999px;
-  box-shadow: 0 0 18px rgba(244, 63, 94, 0.2), inset 0 0 12px rgba(244, 63, 94, 0.08);
-}
-.cinematic-cursor-dot {
+.cinematic-cursor-pointer {
   z-index: 1003;
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: #fff3f5;
-  box-shadow: 0 0 12px 3px rgba(244, 63, 94, 0.8);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+}
+.cinematic-cursor-pointer svg {
+  transform-origin: 2px 2px;
+  transition: transform 140ms ease;
 }
 .cinematic-cursor-trail.cursor-visible,
-.cinematic-cursor-ring.cursor-visible,
-.cinematic-cursor-dot.cursor-visible { opacity: 1; }
-.cinematic-cursor-ring.cursor-ring-active {
-  width: 52px;
-  height: 52px;
-  border-color: rgba(255, 48, 78, 0.98);
-  background: rgba(216, 30, 47, 0.1);
+.cinematic-cursor-pointer.cursor-visible { opacity: 1; }
+.cinematic-cursor-pointer.cursor-pointer-active svg {
+  transform: scale(1.08);
 }
-.cinematic-cursor-ring.cursor-ring-pressed {
-  width: 24px;
-  height: 24px;
-  background: rgba(255, 48, 78, 0.25);
+.cinematic-cursor-pointer.cursor-pointer-pressed svg {
+  transform: scale(0.88);
 }
 
-.cinematic-cursor-ring,
-.cinematic-cursor-dot { display: none; }
 @media (pointer: coarse) {
-  .cinematic-cursor-trail, .cinematic-cursor-ring, .cinematic-cursor-dot { display: none; }
+  .cinematic-cursor-trail, .cinematic-cursor-pointer { display: none; }
 }
 
 .glass-red {
@@ -888,6 +878,18 @@ html .ig-direct-card:focus-visible .ig-direct-cta {
 @keyframes venom-sheen {
   0%, 48% { transform: translateX(-130%) skewX(-18deg); }
   78%, 100% { transform: translateX(130%) skewX(-18deg); }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  body::after {
+    display: none;
+  }
+  .glass,
+  .glass-bar,
+  .grid-blur::before {
+    backdrop-filter: blur(10px) saturate(115%);
+    -webkit-backdrop-filter: blur(10px) saturate(115%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

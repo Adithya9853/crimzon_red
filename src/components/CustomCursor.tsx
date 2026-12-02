@@ -1,37 +1,28 @@
 import { useEffect, useRef } from 'react';
 
-interface ElectricBolt {
-  points: Array<{ x: number; y: number }>;
+interface MetalSpark {
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  vx: number;
+  vy: number;
   life: number;
+  decay: number;
+  gravity: number;
   width: number;
 }
 
-function createBolt(x1: number, y1: number, x2: number, y2: number, width = 1): ElectricBolt {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const distance = Math.hypot(dx, dy);
-  const steps = Math.max(2, Math.min(12, Math.ceil(distance / 10)));
-  const perpendicularX = distance > 0 ? -dy / distance : 0;
-  const perpendicularY = distance > 0 ? dx / distance : 0;
-  const points = [{ x: x1, y: y1 }];
-
-  for (let step = 1; step < steps; step += 1) {
-    const progress = step / steps;
-    const jaggedness = Math.min(14, 3 + distance * 0.07);
-    const offset = (Math.random() - 0.5) * jaggedness;
-    points.push({
-      x: x1 + dx * progress + perpendicularX * offset,
-      y: y1 + dy * progress + perpendicularY * offset,
-    });
-  }
-
-  points.push({ x: x2, y: y2 });
-  return { points, life: 1, width };
+interface ScratchMark {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  life: number;
 }
 
 export function CustomCursor() {
-  const dotRef = useRef<HTMLDivElement | null>(null);
-  const ringRef = useRef<HTMLDivElement | null>(null);
+  const pointerRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<number | null>(null);
   const trailCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -39,12 +30,13 @@ export function CustomCursor() {
     if (
       !window.matchMedia('(pointer: fine)').matches ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) return;
+    ) {
+      return;
+    }
 
-    const dot = dotRef.current;
-    const ring = ringRef.current;
+    const pointerEl = pointerRef.current;
     const canvas = trailCanvasRef.current;
-    if (!dot || !ring || !canvas) return;
+    if (!pointerEl || !canvas) return;
 
     const context = canvas.getContext('2d');
     if (!context) return;
@@ -52,138 +44,128 @@ export function CustomCursor() {
     document.documentElement.classList.add('has-cinematic-cursor');
 
     const resizeCanvas = () => {
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = window.innerWidth * ratio;
-      canvas.height = window.innerHeight * ratio;
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.floor(window.innerWidth * ratio);
+      canvas.height = Math.floor(window.innerHeight * ratio);
       canvas.style.width = `${window.innerWidth}px`;
       canvas.style.height = `${window.innerHeight}px`;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
     };
 
     resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', resizeCanvas, { passive: true });
 
     let mouseX = -100;
     let mouseY = -100;
-    let ringX = -100;
-    let ringY = -100;
-    let previousMouseX = mouseX;
-    let previousMouseY = mouseY;
     let visible = false;
     let interactive = false;
-    let clickShock = 0;
     let lastPointerX: number | null = null;
     let lastPointerY: number | null = null;
+    let tabHidden = document.hidden;
 
-    const bolts: ElectricBolt[] = [];
-    const trail: Array<{
-      x: number;
-      y: number;
-      life: number;
-      size: number;
-    }> = [];
+    const sparks: MetalSpark[] = [];
+    const scratches: ScratchMark[] = [];
+
+    const spawnScratchSparks = (
+      x: number,
+      y: number,
+      dx: number,
+      dy: number,
+      distance: number
+    ) => {
+      const moveAngle = Math.atan2(dy, dx);
+      // Sparks eject backward/tangentially off the scratch angle
+      const ejectBase = moveAngle + Math.PI;
+      const count = Math.min(4, Math.max(1, Math.floor(distance / 6)));
+
+      for (let i = 0; i < count; i += 1) {
+        if (sparks.length >= 55) sparks.shift();
+        const spread = (Math.random() - 0.5) * 1.15;
+        const angle = ejectBase + spread;
+        const speed =
+          1.6 + Math.min(8.5, distance * 0.28) * (0.45 + Math.random() * 0.8);
+
+        sparks.push({
+          x,
+          y,
+          prevX: x,
+          prevY: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.55 - Math.random() * 0.7,
+          life: 0.85 + Math.random() * 0.15,
+          decay: 0.032 + Math.random() * 0.03,
+          gravity: 0.2 + Math.random() * 0.14,
+          width: 0.75 + Math.random() * 0.75,
+        });
+      }
+    };
 
     const render = () => {
-      ringX += (mouseX - ringX) * 0.16;
-      ringY += (mouseY - ringY) * 0.16;
+      if (!tabHidden) {
+        pointerEl.style.transform = `translate3d(${mouseX - 2}px, ${mouseY - 2}px, 0)`;
 
-      dot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate(-50%, -50%)`;
-      ring.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%)`;
+        if (sparks.length > 0 || scratches.length > 0) {
+          context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+          context.globalCompositeOperation = 'lighter';
+          context.lineCap = 'round';
 
-      const movementX = mouseX - previousMouseX;
-      const movementY = mouseY - previousMouseY;
-      const speed = Math.min(
-        18,
-        Math.sqrt(movementX * movementX + movementY * movementY)
-      );
+          // Hot scratch streaks right under the cursor tip
+          for (let i = scratches.length - 1; i >= 0; i -= 1) {
+            const s = scratches[i];
+            s.life *= 0.72;
+            if (s.life < 0.04) {
+              scratches.splice(i, 1);
+              continue;
+            }
+            context.beginPath();
+            context.moveTo(s.x1, s.y1);
+            context.lineTo(s.x2, s.y2);
+            context.lineWidth = 1.1;
+            context.strokeStyle = `rgba(255, 224, 150, ${s.life * 0.52})`;
+            context.stroke();
+          }
 
-      if (visible && speed > 0.35) {
-        trail.unshift({
-          x: mouseX - movementX * 0.3,
-          y: mouseY - movementY * 0.3,
-          life: interactive ? 1 : 0.72,
-          size: 2.2 + speed * 0.16,
-        });
-        if (trail.length > 54) trail.pop();
-      }
+          // Flying metallic sparks with gravity, drag, and heat-to-amber cooling
+          for (let i = sparks.length - 1; i >= 0; i -= 1) {
+            const p = sparks[i];
+            p.prevX = p.x;
+            p.prevY = p.y;
+            p.vx *= 0.955;
+            p.vy = p.vy * 0.955 + p.gravity;
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= p.decay;
 
-      previousMouseX = mouseX;
-      previousMouseY = mouseY;
+            if (p.life <= 0.03) {
+              sparks.splice(i, 1);
+              continue;
+            }
 
-      context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      context.globalCompositeOperation = 'lighter';
+            // Outer warm ember halo (fast additive stroke without expensive shadowBlur)
+            context.beginPath();
+            context.moveTo(p.prevX, p.prevY);
+            context.lineTo(p.x, p.y);
+            context.lineWidth = p.width * 2.5;
+            context.strokeStyle = `rgba(255, 110, 24, ${p.life * 0.34})`;
+            context.stroke();
 
-      for (let index = bolts.length - 1; index >= 0; index -= 1) {
-        const bolt = bolts[index];
-        bolt.life *= 0.92;
-        if (bolt.life < 0.025) {
-          bolts.splice(index, 1);
-          continue;
-        }
+            // Hot spark core (white-gold while fresh, cooling to bright orange)
+            context.beginPath();
+            context.moveTo(p.prevX, p.prevY);
+            context.lineTo(p.x, p.y);
+            context.lineWidth = p.width;
+            context.strokeStyle =
+              p.life > 0.55
+                ? `rgba(255, 246, 214, ${p.life * 0.95})`
+                : `rgba(255, 158, 48, ${p.life * 0.9})`;
+            context.stroke();
+          }
 
-        context.beginPath();
-        context.moveTo(bolt.points[0].x, bolt.points[0].y);
-        for (let point = 1; point < bolt.points.length; point += 1) {
-          context.lineTo(bolt.points[point].x, bolt.points[point].y);
-        }
-        context.lineWidth = bolt.width;
-        context.strokeStyle = `rgba(255, 30, 58, ${bolt.life * 0.88})`;
-        context.shadowBlur = 16;
-        context.shadowColor = 'rgba(255, 28, 55, 0.98)';
-        context.stroke();
-
-        context.beginPath();
-        context.moveTo(bolt.points[0].x, bolt.points[0].y);
-        for (let point = 1; point < bolt.points.length; point += 1) {
-          context.lineTo(bolt.points[point].x, bolt.points[point].y);
-        }
-        context.lineWidth = Math.max(0.45, bolt.width * 0.38);
-        context.strokeStyle = `rgba(255, 218, 224, ${bolt.life * 0.76})`;
-        context.shadowBlur = 8;
-        context.shadowColor = 'rgba(255, 110, 132, 0.95)';
-        context.stroke();
-      }
-
-      for (let index = 0; index < trail.length; index += 1) {
-        const particle = trail[index];
-        particle.life *= 0.935;
-        particle.x += (particle.x - mouseX) * 0.012;
-        particle.y += (particle.y - mouseY) * 0.012;
-
-        if (particle.life < 0.02) continue;
-
-        const radius =
-          particle.size * (0.4 + particle.life * 1.15) +
-          clickShock * 5 * (index / 42);
-
-        context.beginPath();
-        context.arc(particle.x, particle.y, radius, 0, Math.PI * 2);
-        context.fillStyle =
-          index < 4
-            ? `rgba(255, 232, 236, ${particle.life * 1})`
-            : `rgba(244, 63, 94, ${particle.life * 0.82})`;
-        context.shadowBlur = 18 + speed * 1.5;
-        context.shadowColor = 'rgba(244, 63, 94, 0.95)';
-        context.fill();
-      }
-
-      if (clickShock > 0.035) {
-        for (let wave = 0; wave < 2; wave += 1) {
-          const radius = 8 + (1 - clickShock) * 58 + wave * 12;
-          context.beginPath();
-          context.arc(mouseX, mouseY, radius, wave * 0.8, Math.PI * 2 - wave * 0.45);
-          context.strokeStyle = wave === 0
-            ? `rgba(255, 225, 232, ${clickShock * 0.92})`
-            : `rgba(255, 48, 78, ${clickShock * (0.62 - wave * 0.1)})`;
-          context.lineWidth = wave === 0 ? 2.1 : 1.4;
-          context.shadowBlur = 22;
-          context.shadowColor = 'rgba(255, 30, 58, 1)';
-          context.stroke();
+          context.globalCompositeOperation = 'source-over';
+        } else {
+          context.clearRect(0, 0, window.innerWidth, window.innerHeight);
         }
       }
-
-      clickShock *= 0.84;
-      context.shadowBlur = 0;
 
       frameRef.current = window.requestAnimationFrame(render);
     };
@@ -199,75 +181,82 @@ export function CustomCursor() {
         )
       );
 
-      const dx = lastPointerX === null ? 0 : mouseX - lastPointerX;
-      const dy = lastPointerY === null ? 0 : mouseY - lastPointerY;
-      const distance = Math.hypot(dx, dy);
-      if (lastPointerX !== null && distance > 3) {
-        bolts.unshift(createBolt(lastPointerX, lastPointerY!, mouseX, mouseY, 0.75 + Math.min(0.9, distance * 0.028)));
-        if (distance > 12 && Math.random() > 0.64) {
-          const branchStart = 0.25 + Math.random() * 0.55;
-          const branchX = lastPointerX + dx * branchStart;
-          const branchY = lastPointerY! + dy * branchStart;
-          const branchLength = 14 + Math.random() * Math.min(74, distance * 2.4 + 24);
-          const branchAngle = Math.atan2(dy, dx) + (Math.random() > 0.5 ? 1 : -1) * (0.6 + Math.random() * 0.8);
-          bolts.unshift(createBolt(
-            branchX,
-            branchY,
-            branchX + Math.cos(branchAngle) * branchLength,
-            branchY + Math.sin(branchAngle) * branchLength,
-            0.45 + Math.random() * 0.45
-          ));
+      if (lastPointerX !== null && lastPointerY !== null) {
+        const dx = mouseX - lastPointerX;
+        const dy = mouseY - lastPointerY;
+        const distance = Math.hypot(dx, dy);
+
+        if (distance > 1.8) {
+          if (scratches.length >= 16) scratches.shift();
+          scratches.push({
+            x1: lastPointerX,
+            y1: lastPointerY,
+            x2: mouseX,
+            y2: mouseY,
+            life: 1,
+          });
+          spawnScratchSparks(mouseX, mouseY, dx, dy, distance);
         }
-        if (bolts.length > 48) bolts.length = 48;
       }
+
       lastPointerX = mouseX;
       lastPointerY = mouseY;
 
       if (nextInteractive !== interactive) {
         interactive = nextInteractive;
-        ring.classList.toggle('cursor-ring-active', interactive);
-        dot.classList.toggle('cursor-dot-active', interactive);
+        pointerEl.classList.toggle('cursor-pointer-active', interactive);
       }
 
       if (!visible) {
         visible = true;
-        dot.classList.add('cursor-visible');
-        ring.classList.add('cursor-visible');
+        pointerEl.classList.add('cursor-visible');
         canvas.classList.add('cursor-visible');
       }
     };
 
     const handlePointerLeave = () => {
       visible = false;
-      dot.classList.remove('cursor-visible');
-      ring.classList.remove('cursor-visible');
+      lastPointerX = null;
+      lastPointerY = null;
+      pointerEl.classList.remove('cursor-visible');
       canvas.classList.remove('cursor-visible');
     };
 
     const handlePointerDown = () => {
-      ring.classList.add('cursor-ring-pressed');
-      clickShock = 1;
-      for (let ray = 0; ray < 14; ray += 1) {
-        const angle = (ray / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
-        const length = 16 + Math.random() * 50;
-        bolts.unshift(createBolt(
-          mouseX + Math.cos(angle) * 7,
-          mouseY + Math.sin(angle) * 7,
-          mouseX + Math.cos(angle) * length,
-          mouseY + Math.sin(angle) * length,
-          0.5 + Math.random() * 0.8
-        ));
+      pointerEl.classList.add('cursor-pointer-pressed');
+      // Compact metal-strike spark burst from pointer tip
+      for (let i = 0; i < 9; i += 1) {
+        if (sparks.length >= 55) sparks.shift();
+        const angle = (i / 9) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+        const speed = 2.0 + Math.random() * 3.4;
+        sparks.push({
+          x: mouseX,
+          y: mouseY,
+          prevX: mouseX,
+          prevY: mouseY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.9,
+          life: 0.78 + Math.random() * 0.2,
+          decay: 0.042 + Math.random() * 0.025,
+          gravity: 0.22,
+          width: 0.75 + Math.random() * 0.65,
+        });
       }
     };
 
     const handlePointerUp = () => {
-      ring.classList.remove('cursor-ring-pressed');
+      pointerEl.classList.remove('cursor-pointer-pressed');
+    };
+
+    const handleVisibility = () => {
+      tabHidden = document.hidden;
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     document.documentElement.addEventListener('mouseleave', handlePointerLeave);
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     window.addEventListener('pointerup', handlePointerUp, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibility);
     frameRef.current = window.requestAnimationFrame(render);
 
     return () => {
@@ -275,6 +264,7 @@ export function CustomCursor() {
       document.documentElement.removeEventListener('mouseleave', handlePointerLeave);
       window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('resize', resizeCanvas);
       document.documentElement.classList.remove('has-cinematic-cursor');
       if (frameRef.current !== null) {
@@ -286,8 +276,24 @@ export function CustomCursor() {
   return (
     <>
       <canvas ref={trailCanvasRef} aria-hidden="true" className="cinematic-cursor-trail" />
-      <div ref={ringRef} aria-hidden="true" className="cinematic-cursor-ring" />
-      <div ref={dotRef} aria-hidden="true" className="cinematic-cursor-dot" />
+      <div ref={pointerRef} aria-hidden="true" className="cinematic-cursor-pointer">
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className="block h-6 w-6"
+        >
+          <path
+            d="M2.5 2.5L2.5 19.5L7.1 14.9L10.3 21.3L12.7 20.1L9.5 13.7L16.2 13.7L2.5 2.5Z"
+            fill="#050507"
+            stroke="#FFFFFF"
+            strokeWidth="1.25"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
     </>
   );
 }

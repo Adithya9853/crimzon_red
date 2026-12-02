@@ -42,11 +42,11 @@ export function ParticleCanvas({ scrollVelocityRef }: ParticleCanvasProps) {
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     // Pre-render glowing radial sprites for high-FPS rendering
     const sprites: HTMLCanvasElement[] = PARTICLE_COLORS.map((color) => {
-      const spriteSize = 128;
+      const spriteSize = 96;
       const off = document.createElement('canvas');
       off.width = spriteSize;
       off.height = spriteSize;
@@ -67,7 +67,7 @@ export function ParticleCanvas({ scrollVelocityRef }: ParticleCanvasProps) {
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -77,7 +77,7 @@ export function ParticleCanvas({ scrollVelocityRef }: ParticleCanvasProps) {
 
     resize();
 
-    const targetCount = width < 768 ? 72 : 155;
+    const targetCount = width < 768 ? 28 : 88;
     const particles: Particle[] = [];
 
     for (let i = 0; i < targetCount; i++) {
@@ -117,8 +117,21 @@ export function ParticleCanvas({ scrollVelocityRef }: ParticleCanvasProps) {
     let rafId = 0;
     let time = 0;
     let scrollZoom = 0;
+    let tabHidden = document.hidden;
+
+    const handleVisibility = () => {
+      tabHidden = document.hidden;
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     const renderFrame = () => {
+      if (tabHidden) {
+        if (!prefersReducedMotion) {
+          rafId = window.requestAnimationFrame(renderFrame);
+        }
+        return;
+      }
+
       time += 0.016;
       mouse.x += (mouse.tx - mouse.x) * 0.04;
       mouse.y += (mouse.ty - mouse.y) * 0.04;
@@ -175,10 +188,8 @@ export function ParticleCanvas({ scrollVelocityRef }: ParticleCanvasProps) {
           ctx.beginPath();
           ctx.moveTo(drawX - tailX, drawY - tailY);
           ctx.lineTo(drawX, drawY);
-          ctx.strokeStyle = `rgba(255, 45, 76, ${scrollZoom * 0.28 * p.depth})`;
+          ctx.strokeStyle = `rgba(255, 45, 76, ${scrollZoom * 0.32 * p.depth})`;
           ctx.lineWidth = Math.max(0.7, p.radius * 0.12);
-          ctx.shadowBlur = 10;
-          ctx.shadowColor = 'rgba(255, 30, 58, 0.8)';
           ctx.stroke();
         }
         ctx.drawImage(
@@ -202,6 +213,7 @@ export function ParticleCanvas({ scrollVelocityRef }: ParticleCanvasProps) {
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', handlePointerMove);
     };
