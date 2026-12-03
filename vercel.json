@@ -1,1 +1,26 @@
-{"installCommand":"npm install"}
+{
+  "installCommand": "npm install",
+  "functions": {
+    "api/server.ts": {
+      "includeFiles": "public/preetham/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/portfolio/:path*",
+      "destination": "/api/server?__route=/api/portfolio/:path*"
+    },
+    {
+      "source": "/api/admin/:path*",
+      "destination": "/api/server?__route=/api/admin/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "/api/server?__route=/uploads/:path*"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

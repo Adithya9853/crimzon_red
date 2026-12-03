@@ -81,8 +81,20 @@ export function verifyScryptHash(password: string, storedHash: string): boolean 
   return crypto.timingSafeEqual(derived, expected);
 }
 
+function stripWrappingQuotes(value: string | undefined): string {
+  const trimmed = (value || '').trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+      (trimmed.startsWith('"') && trimmed.endsWith('"')))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export function verifyPasswordHash(password: string, storedHash: string): boolean {
-  const trimmed = storedHash.trim();
+  const trimmed = stripWrappingQuotes(storedHash);
   if (!trimmed) {
     return false;
   }
@@ -111,8 +123,8 @@ export function getAdminConfigStatus(): {
   source: 'env' | 'db' | 'none';
   userIdHint?: string;
 } {
-  const envUser = process.env.ADMIN_USER_ID?.trim();
-  const envHash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  const envUser = stripWrappingQuotes(process.env.ADMIN_USER_ID);
+  const envHash = stripWrappingQuotes(process.env.ADMIN_PASSWORD_HASH);
   const envPass = process.env.ADMIN_PASSWORD;
 
   if (envUser && (envHash || envPass)) {
@@ -133,8 +145,8 @@ export function validateAdminCredentials(userId: string, password: string): bool
     return false;
   }
 
-  const envUser = process.env.ADMIN_USER_ID?.trim();
-  const envHash = process.env.ADMIN_PASSWORD_HASH?.trim();
+  const envUser = stripWrappingQuotes(process.env.ADMIN_USER_ID);
+  const envHash = stripWrappingQuotes(process.env.ADMIN_PASSWORD_HASH);
   const envPass = process.env.ADMIN_PASSWORD;
 
   if (envUser && (envHash || envPass)) {
@@ -278,8 +290,9 @@ export function clearLoginRateLimit(req: Request): void {
   loginAttempts.delete(getClientIp(req));
 }
 
-function signSessionPayload(sessionId: string, expiresAt: number): string {
-  const payload = `${sessionId}.${expiresAt}`;
+function signSessionPayload(sessionId: string, userId: string, expiresAt: number): string {
+  const encodedUser = Buffer.from(userId, 'utf8').toString('base64url');
+  const payload = `${sessionId}.${encodedUser}.${expiresAt}`;
   const sig = crypto
     .createHmac('sha256', getSessionSecret())
     .update(payload)
@@ -287,13 +300,15 @@ function signSessionPayload(sessionId: string, expiresAt: number): string {
   return `${payload}.${sig}`;
 }
 
-function verifySignedToken(rawToken: string): { sessionId: string; expiresAt: number } | null {
+function verifySignedToken(
+  rawToken: string
+): { sessionId: string; userId: string; expiresAt: number } | null {
   const parts = rawToken.split('.');
-  if (parts.length !== 3) {
+  if (parts.length !== 4) {
     return null;
   }
-  const [sessionId, expStr, sigHex] = parts;
-  if (!sessionId || !expStr || !sigHex) {
+  const [sessionId, encodedUser, expStr, sigHex] = parts;
+  if (!sessionId || !encodedUser || !expStr || !sigHex) {
     return null;
   }
   const expiresAt = Number(expStr);
@@ -303,7 +318,7 @@ function verifySignedToken(rawToken: string): { sessionId: string; expiresAt: nu
 
   const expectedSig = crypto
     .createHmac('sha256', getSessionSecret())
-    .update(`${sessionId}.${expStr}`)
+    .update(`${sessionId}.${encodedUser}.${expStr}`)
     .digest('hex');
 
   if (sigHex.length !== expectedSig.length) {
@@ -315,7 +330,17 @@ function verifySignedToken(rawToken: string): { sessionId: string; expiresAt: nu
     return null;
   }
 
-  return { sessionId, expiresAt };
+  let userId = '';
+  try {
+    userId = Buffer.from(encodedUser, 'base64url').toString('utf8');
+  } catch {
+    return null;
+  }
+  if (!userId) {
+    return null;
+  }
+
+  return { sessionId, userId, expiresAt };
 }
 
 function hashTokenId(sessionId: string): string {
@@ -342,7 +367,7 @@ export async function createAdminSession(userId: string): Promise<{
   ]);
 
   return {
-    token: signSessionPayload(sessionId, expiresAt),
+    token: signSessionPayload(sessionId, userId, expiresAt),
     expiresAt,
   };
 }
@@ -352,7 +377,22 @@ export async function revokeAdminSession(rawToken: string | null): Promise<void>
   const verified = verifySignedToken(rawToken);
   if (!verified) return;
   const targetId = hashTokenId(verified.sessionId);
-  await updateSessions((sessions) => sessions.filter((s) => s.tokenId !== targetId));
+  await updateSessions((sessions) => {
+    if (process.env.VERCEL) {
+      const rest = sessions.filter((s) => s.tokenId !== targetId);
+      return [
+        ...rest,
+        {
+          tokenId: targetId,
+          userId: verified.userId,
+          expiresAt: verified.expiresAt,
+          createdAt: Date.now(),
+          revoked: true,
+        },
+      ];
+    }
+    return sessions.filter((s) => s.tokenId !== targetId);
+  });
 }
 
 function parseCookieHeader(cookieHeader: string | undefined): Record<string, string> {
@@ -404,11 +444,20 @@ export function getAuthenticatedAdmin(req: Request): { userId: string } | null {
   const targetId = hashTokenId(verified.sessionId);
   const sessions = readSessionsSync();
   const found = sessions.find((s) => s.tokenId === targetId && s.expiresAt > Date.now());
-  if (!found) {
-    return null;
+  if (found) {
+    if (found.revoked) {
+      return null;
+    }
+    return { userId: found.userId };
   }
 
-  return { userId: found.userId };
+  // On stateless Vercel serverless instances (/tmp is isolated per instance),
+  // accept valid HMAC-signed tokens unless explicitly revoked on this instance.
+  if (process.env.VERCEL) {
+    return { userId: verified.userId };
+  }
+
+  return null;
 }
 
 function isHttpsRequest(req: Request): boolean {

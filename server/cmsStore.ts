@@ -56,9 +56,14 @@ export interface SessionRecord {
   userId: string;
   expiresAt: number;
   createdAt: number;
+  revoked?: boolean;
 }
 
-export const STORAGE_ROOT = path.resolve(process.cwd(), 'storage');
+const IS_VERCEL = Boolean(process.env.VERCEL);
+
+export const STORAGE_ROOT = IS_VERCEL
+  ? path.join('/tmp', 'preetham-cms-storage')
+  : path.resolve(process.cwd(), 'storage');
 export const CMS_DB_PATH = path.join(STORAGE_ROOT, 'cms-data.json');
 export const SESSIONS_DB_PATH = path.join(STORAGE_ROOT, 'sessions.json');
 export const SESSION_KEY_PATH = path.join(STORAGE_ROOT, '.session-key');
