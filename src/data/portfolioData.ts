@@ -5,11 +5,13 @@ import {
   PreethamCategoryId,
 } from 'virtual:preetham-media';
 
-export type PortfolioFilterId = 'all' | PreethamCategoryId;
+export type PortfolioFilterId = string;
 
 export interface CategoryFilterOption {
   id: PortfolioFilterId;
   label: string;
+  fullName?: string;
+  discipline?: 'Photography' | 'Video Editing';
   count: number;
 }
 
@@ -17,14 +19,16 @@ export interface ProjectItem {
   id: string;
   index: string;
   title: string;
+  description?: string;
   filename: string;
   extension: string;
-  categoryId: PreethamCategoryId;
+  categoryId: string;
   category: string;
   discipline: 'Photography' | 'Video Editing';
   mediaType: 'image' | 'video';
   src: string;
   instagramUrl: string;
+  createdAt?: string;
 }
 
 export interface ServiceItem {

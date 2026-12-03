@@ -21,10 +21,17 @@ import { ContactSection } from './components/ContactSection';
 import { EndingSection } from './components/EndingSection';
 import { MusicToggle } from './components/MusicToggle';
 import { CustomCursor } from './components/CustomCursor';
+import { PortfolioMediaProvider } from './data/PortfolioMediaContext';
+import { AdminPortal } from './components/admin/AdminPortal';
 
 gsap.registerPlugin(ScrollTrigger);
 
-export default function App() {
+function isAdminRoute(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/admin' || normalized === '/admin/dashboard';
+}
+
+function PublicPortfolioApp() {
   const lenisRef = useRef<Lenis | null>(null);
   const scrollVelocityRef = useRef<number>(0);
   const [introDone, setIntroDone] = useState(false);
@@ -114,52 +121,89 @@ export default function App() {
   }, []);
 
   return (
-    <div className="relative isolate flex min-h-screen flex-col bg-[#07070a] font-sans text-[#F3F4F6] selection:bg-[#A31515] selection:text-white">
-      <CustomCursor />
-      {/* Opening Glitch Transition */}
-      <IntroCurtain key={introRun} onComplete={handleIntroComplete} />
+    <PortfolioMediaProvider>
+      <div className="relative isolate flex min-h-screen flex-col bg-[#07070a] font-sans text-[#F3F4F6] selection:bg-[#A31515] selection:text-white">
+        <CustomCursor />
+        {/* Opening Glitch Transition */}
+        <IntroCurtain key={introRun} onComplete={handleIntroComplete} />
 
-      {/* Reference Ambient Crimson Orbs & Subtle Grid */}
-      <AtmosphericBackground />
+        {/* Reference Ambient Crimson Orbs & Subtle Grid */}
+        <AtmosphericBackground />
 
-      {/* Subtle Interactive Particle Depth Field */}
-      <ParticleCanvas scrollVelocityRef={scrollVelocityRef} />
+        {/* Subtle Interactive Particle Depth Field */}
+        <ParticleCanvas scrollVelocityRef={scrollVelocityRef} />
 
-      {/* Floating Liquid Glass Navigation */}
-      <Navbar onNavigate={handleNavigate} onReplayIntro={handleReplayIntro} />
+        {/* Floating Liquid Glass Navigation */}
+        <Navbar onNavigate={handleNavigate} onReplayIntro={handleReplayIntro} />
 
-      {/* Main Content Flow in Reference Section Order */}
-      <main className="relative z-10 w-full flex-1">
-        {/* 1. Framed Hero Section */}
-        <HeroSection introDone={introDone} onNavigate={handleNavigate} />
+        {/* Main Content Flow in Reference Section Order */}
+        <main className="relative z-10 w-full flex-1">
+          {/* 1. Framed Hero Section */}
+          <HeroSection introDone={introDone} onNavigate={handleNavigate} />
 
-        {/* 2. Unified Stat Panel */}
-        <MetricsBar />
+          {/* 2. Unified Stat Panel */}
+          <MetricsBar />
 
-        {/* 3. Photography & Video Editing Portfolio */}
-        <ProjectsSection />
+          {/* 3. Photography & Video Editing Portfolio */}
+          <ProjectsSection />
 
-        {/* 4. About Me & Hanging Pendulum Portrait */}
-        <AboutSection />
+          {/* 4. About Me & Hanging Pendulum Portrait */}
+          <AboutSection />
 
-        {/* 5. Creative Services */}
-        <ServicesSection onSelectService={handleSelectService} />
+          {/* 5. Creative Services */}
+          <ServicesSection onSelectService={handleSelectService} />
 
-        {/* 6. Creative Skills & Editing Tools */}
-        <SkillsStackSection />
+          {/* 6. Creative Skills & Editing Tools */}
+          <SkillsStackSection />
 
-        {/* 7. Contact & Instagram Booking */}
-        <ContactSection
-          selectedService={selectedService}
-          onClearService={() => setSelectedService(null)}
-        />
-      </main>
+          {/* 7. Contact & Instagram Booking */}
+          <ContactSection
+            selectedService={selectedService}
+            onClearService={() => setSelectedService(null)}
+          />
+        </main>
 
-      {/* 8. Cinematic Finale & Glass Bar Footer */}
-      <EndingSection onBackToTop={handleBackToTop} />
+        {/* 8. Cinematic Finale & Glass Bar Footer */}
+        <EndingSection onBackToTop={handleBackToTop} />
 
-      {/* Preserved Background Music Toggle */}
-      <MusicToggle />
-    </div>
+        {/* Preserved Background Music Toggle */}
+        <MusicToggle />
+      </div>
+    </PortfolioMediaProvider>
   );
+}
+
+export default function App() {
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/'
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      setPathname(window.location.pathname);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleNavigatePath = useCallback((nextPath: string, replace = false) => {
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname !== nextPath) {
+      if (replace) {
+        window.history.replaceState(null, '', nextPath);
+      } else {
+        window.history.pushState(null, '', nextPath);
+      }
+      setPathname(nextPath);
+      window.scrollTo(0, 0);
+    }
+  }, []);
+
+  if (isAdminRoute(pathname)) {
+    return (
+      <AdminPortal pathname={pathname} onNavigatePath={handleNavigatePath} />
+    );
+  }
+
+  return <PublicPortfolioApp />;
 }

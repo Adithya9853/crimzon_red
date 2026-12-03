@@ -1,13 +1,29 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { portfolioData } from '../data/portfolioData';
+import { usePortfolioMedia } from '../data/PortfolioMediaContext';
 
 gsap.registerPlugin(ScrollTrigger);
 
 export function MetricsBar() {
   const sectionRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const { items, photographyGenreCount } = usePortfolioMedia();
+
+  const metrics = useMemo(
+    () =>
+      portfolioData.metrics.map((m) => {
+        if (m.id === 'works') {
+          return { ...m, value: items.length };
+        }
+        if (m.id === 'genres') {
+          return { ...m, value: photographyGenreCount };
+        }
+        return m;
+      }),
+    [items.length, photographyGenreCount]
+  );
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -77,6 +93,19 @@ export function MetricsBar() {
 
     return () => ctx.revert();
   }, []);
+
+  useEffect(() => {
+    const container = panelRef.current;
+    if (!container) return;
+    const itemsEls = container.querySelectorAll<HTMLElement>('.stat-item');
+    itemsEls.forEach((el, idx) => {
+      const numEl = el.querySelector<HTMLElement>('.stat-num');
+      const metric = metrics[idx];
+      if (numEl && metric) {
+        numEl.textContent = String(metric.value);
+      }
+    });
+  }, [metrics]);
 
   // Cursor-tracking spotlight + rim illumination matching reference .stat-panel
   useEffect(() => {
@@ -166,7 +195,7 @@ export function MetricsBar() {
           <div className="stat-rim" aria-hidden="true" />
 
           <dl className="relative z-10 grid grid-cols-1 divide-y divide-white/10 md:grid-cols-3 md:divide-x md:divide-y-0">
-            {portfolioData.metrics.map((metric) => (
+            {metrics.map((metric) => (
               <div
                 key={metric.id}
                 data-value={metric.value}

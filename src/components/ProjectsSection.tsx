@@ -16,6 +16,7 @@ import {
   portfolioData,
   ProjectItem,
 } from '../data/portfolioData';
+import { usePortfolioMedia } from '../data/PortfolioMediaContext';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -134,7 +135,32 @@ export function ProjectsSection() {
   const [hoveredVideoId, setHoveredVideoId] = useState<string | null>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
-  const { projectsSection } = portfolioData;
+  const {
+    folderExists: liveFolderExists,
+    categories: liveCategories,
+    items: liveItems,
+  } = usePortfolioMedia();
+  const { projectsSection: staticProjectsSection } = portfolioData;
+
+  const projectsSection = useMemo(
+    () => ({
+      ...staticProjectsSection,
+      folderExists: liveFolderExists,
+      categories: liveCategories,
+      items: liveItems,
+    }),
+    [staticProjectsSection, liveFolderExists, liveCategories, liveItems]
+  );
+
+  useEffect(() => {
+    if (
+      activeCategory !== 'all' &&
+      !projectsSection.categories.some((c) => c.id === activeCategory)
+    ) {
+      setActiveCategory('all');
+      setActiveIndex(null);
+    }
+  }, [activeCategory, projectsSection.categories]);
 
   const orderedAllItems = useMemo(() => {
     if (projectsSection.items.length <= INITIAL_GRID_LIMIT) {
@@ -813,6 +839,12 @@ export function ProjectsSection() {
               >
                 {activeProject.title}
               </h3>
+
+              {activeProject.description && (
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-300">
+                  {activeProject.description}
+                </p>
+              )}
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <a
